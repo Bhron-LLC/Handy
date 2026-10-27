@@ -164,9 +164,19 @@ pub fn replace_spoken(text: &str, config: &TextFormatting) -> String {
             }
         }
         if punctuation {
-            // Discard a recognizer-added period directly after a spoken command.
-            if text[cursor..].starts_with('.') {
-                cursor += 1;
+            // The explicit command wins over adjacent recognizer punctuation.
+            // Only consume horizontal space when it leads to punctuation; leave
+            // word spacing, line breaks, quotes, and decimal numbers intact.
+            loop {
+                let tail = text[cursor..].trim_start_matches([' ', '\t']);
+                let mut chars = tail.chars();
+                let Some(next) = chars.next() else { break };
+                if !matches!(next, '.' | ',' | ';' | ':' | '!' | '?')
+                    || (next == '.' && chars.next().is_some_and(|c| c.is_ascii_digit()))
+                {
+                    break;
+                }
+                cursor = text.len() - tail.len() + next.len_utf8();
             }
         }
     }
@@ -487,7 +497,7 @@ mod tests {
         assert_eq!(finish("Wait... Again.", &c), "wait again");
         assert_eq!(
             finish("Hello period . next sentence.", &c),
-            "hello.  Next sentence"
+            "hello. Next sentence"
         );
         assert_eq!(finish("Hello new line next line.", &c), "hello\nNext line");
         assert_eq!(finish_with_context("Hello.", &c, Some(true)), "Hello");
@@ -500,6 +510,55 @@ mod tests {
             "next word"
         );
     }
+    #[test]
+    fn spoken_punctuation_overrides_recognizer_punctuation_after_command() {
+        let c = TextFormatting::default();
+        for suffix in [",", ".,", " ,", ",.", ";", ":", "!", "?"] {
+            let text =
+                format!("Misinterpreted this question period{suffix} Loss of fetal progression");
+            assert_eq!(
+                finish_with_context(&text, &c, Some(true)),
+                "Misinterpreted this question. Loss of fetal progression",
+                "input: {text:?}"
+            );
+        }
+        for (command, expected) in [
+            ("comma", ","),
+            ("semicolon", ";"),
+            ("colon", ":"),
+            ("exclamation point", "!"),
+            ("question mark", "?"),
+        ] {
+            assert_eq!(
+                finish(&format!("Hello {command},."), &config()),
+                format!("Hello{expected}")
+            );
+        }
+    }
+
+    #[test]
+    fn punctuation_cleanup_stays_local_and_preserves_content() {
+        let c = config();
+        for (input, expected) in [
+            ("Hello period,\nNext", "Hello.\nNext"),
+            ("Hello period\n, next", "Hello.\n, next"),
+            ("Hello period. \"Next\"", "Hello. \"Next\""),
+            ("Hello period .5", "Hello. .5"),
+            ("Hello period 3.14", "Hello. 3.14"),
+            ("Hello period next, item", "Hello. next, item"),
+            ("Hello question mark exclamation point", "Hello?!"),
+            ("Unchanged., text", "Unchanged., text"),
+        ] {
+            assert_eq!(finish(input, &c), expected, "input: {input:?}");
+        }
+        let mut disabled = c;
+        disabled.spoken_punctuation = false;
+        assert_eq!(
+            finish("Hello period, next", &disabled),
+            "Hello period, next"
+        );
+    }
+
     #[test]
     fn spoken_commands_and_word_boundaries() {
         let c = config();
