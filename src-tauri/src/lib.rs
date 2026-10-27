@@ -15,6 +15,7 @@ mod input;
 mod llm_client;
 mod managers;
 mod memory;
+mod number_formatting;
 mod overlay;
 mod paste_tx;
 pub mod portable;

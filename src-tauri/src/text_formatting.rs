@@ -33,6 +33,7 @@ pub enum PeriodHandling {
 pub struct TextFormatting {
     pub enabled: bool,
     pub spoken_punctuation: bool,
+    pub numbers_as_digits: bool,
     pub initial_capitalization: InitialCapitalization,
     pub periods: PeriodHandling,
     pub replacements: Vec<PunctuationReplacement>,
@@ -43,6 +44,7 @@ impl Default for TextFormatting {
         Self {
             enabled: true,
             spoken_punctuation: true,
+            numbers_as_digits: true,
             initial_capitalization: InitialCapitalization::AfterPeriod,
             periods: PeriodHandling::SpokenOnly,
             replacements: default_replacements(),
@@ -259,7 +261,11 @@ pub fn finish_with_context(
             result.replace_range(index..index + first.len_utf8(), &replacement);
         }
     }
-    result
+    if config.numbers_as_digits {
+        crate::number_formatting::convert(&result)
+    } else {
+        result
+    }
 }
 
 fn is_closing_punctuation(c: char) -> bool {
@@ -291,6 +297,48 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn numeric_output_survives_period_policy_and_can_be_disabled() {
+        let mut c = TextFormatting::default();
+        assert_eq!(
+            finish_with_context("Thirty-five apples.", &c, Some(true)),
+            "35 apples"
+        );
+        assert_eq!(
+            finish_with_context("three point five period next", &c, Some(true)),
+            "3.5. Next"
+        );
+        assert_eq!(
+            finish_with_context("I need one hundred and five.", &c, Some(false)),
+            "i need 105"
+        );
+        c.numbers_as_digits = false;
+        assert_eq!(
+            finish_with_context("Thirty-five apples.", &c, Some(true)),
+            "Thirty-five apples"
+        );
+        c.enabled = false;
+        c.numbers_as_digits = true;
+        assert_eq!(
+            finish_with_context("thirty-five.", &c, None),
+            "thirty-five."
+        );
+    }
+
+    #[test]
+    fn existing_preferences_enable_numbers_without_overwriting_other_choices() {
+        let c: TextFormatting = serde_json::from_str(
+            r#"{"enabled":true,"initial_capitalization":"lower","periods":"keep"}"#,
+        )
+        .unwrap();
+        assert!(c.numbers_as_digits);
+        assert_eq!(c.initial_capitalization, InitialCapitalization::Lower);
+        assert_eq!(c.periods, PeriodHandling::Keep);
+        let disabled: TextFormatting =
+            serde_json::from_str(r#"{"numbers_as_digits":false}"#).unwrap();
+        assert!(!disabled.numbers_as_digits);
+    }
+
     #[test]
     fn insertion_context_controls_only_the_initial_sentence() {
         let c = TextFormatting::default();
@@ -456,9 +504,9 @@ mod tests {
     fn spoken_commands_and_word_boundaries() {
         let c = config();
         assert_eq!(finish("Hello, EXCLAMATION POINT.", &c), "Hello!");
-        assert_eq!(finish("One comma two question mark.", &c), "One, two?");
+        assert_eq!(finish("One comma two question mark.", &c), "1, 2?");
         assert_eq!(finish("Periodic table.", &c), "Periodic table.");
-        assert_eq!(finish("One new paragraph two", &c), "One\n\ntwo");
+        assert_eq!(finish("One new paragraph two", &c), "1\n\n2");
     }
     #[test]
     fn independent_options_and_explicit_periods() {

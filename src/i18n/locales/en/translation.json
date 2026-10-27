@@ -409,6 +409,8 @@
         }
       },
       "textFormatting": {
+        "numbers": "Write numbers as digits",
+        "numbersDescription": "Convert English number words to digits, such as thirty-five → 35 and three point five → 3.5. Includes standalone words such as one → 1.",
         "title": "Text formatting",
         "description": "Apply local formatting before and after optional AI processing. Turn off to preserve the original output.",
         "spoken": "Replace spoken punctuation",

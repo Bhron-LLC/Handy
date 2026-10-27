@@ -66,6 +66,14 @@ export const TextFormatting: React.FC = () => {
             description={t(`${key}.spokenDescription`)}
             grouped
           />
+          <ToggleSwitch
+            checked={config.numbers_as_digits ?? true}
+            onChange={(numbers_as_digits) => update({ numbers_as_digits })}
+            isUpdating={busy}
+            label={t(`${key}.numbers`)}
+            description={t(`${key}.numbersDescription`)}
+            grouped
+          />
           <SettingContainer
             title={t(`${key}.capitalization`)}
             description={t(`${key}.capitalizationDescription`)}

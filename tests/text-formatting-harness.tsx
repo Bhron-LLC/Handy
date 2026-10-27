@@ -14,6 +14,7 @@ import "../src/App.css";
 const formatting: Formatting = {
   enabled: true,
   spoken_punctuation: true,
+  numbers_as_digits: true,
   initial_capitalization: "lower",
   periods: "keep",
   replacements: [

@@ -1196,7 +1196,7 @@ export type StreamTextEvent = { committed: string; tentative: string }
  * Semantic kind of "working" phase, used to localize the spinner label.
  */
 export type StreamWorkKind = "transcribing" | "polishing"
-export type TextFormatting = { enabled: boolean; spoken_punctuation: boolean; initial_capitalization: InitialCapitalization; periods: PeriodHandling; replacements: PunctuationReplacement[] }
+export type TextFormatting = { enabled: boolean; spoken_punctuation: boolean; numbers_as_digits: boolean; initial_capitalization: InitialCapitalization; periods: PeriodHandling; replacements: PunctuationReplacement[] }
 /**
  * UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
  * and `Dark` force one of the two palettes Handy already ships.
