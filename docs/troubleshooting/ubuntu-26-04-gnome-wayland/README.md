@@ -4,7 +4,7 @@ Tested on Ubuntu 26.04.1 LTS, GNOME Wayland, Handy 0.9.8.
 
 The fix is to use `ydotool` for typing and `handy_keys` for shortcuts.
 
-*Note: Run commands one by one in terminal*
+_Note: Run commands one by one in terminal_
 
 ## 1. Check Wayland and uinput
 
@@ -23,7 +23,17 @@ If you are not in `input`:
 sudo usermod -aG input "$USER"
 ```
 
-Log out and back in after adding the group.
+Log out, back in — **and check the user manager**, because with autologin it survives logout and spawns every new session with the old group list, so logging out and back in is not enough:
+
+```bash
+# was the manager started before the group change?
+ps -o pid,lstart -p "$(systemctl show --property=MainPID --value user@$(id -u))"
+
+# if it predates the change (or the group is still missing after re-login):
+sudo systemctl restart user@$(id -u)
+```
+
+A reboot also works. Restart Handy afterwards.
 
 ## 2. Install and test ydotool
 
@@ -60,3 +70,36 @@ handy-keys shortcuts initialized
 ```
 
 Then use your existing Handy shortcut and test dictation.
+
+## 4. Hide the overlay
+
+On GNOME, the overlay is a regular window that can take the focus, so nothing is pasted. Set **Overlay** to **None**.
+
+## 5. Install wl-clipboard
+
+Handy uses `wl-copy` on Wayland when it is installed:
+
+```bash
+sudo apt install wl-clipboard
+```
+
+## 6. Non-QWERTY keyboard layouts
+
+`ydotool` sends physical keys, so the built-in paste methods fail on layouts such as bépo or Dvorak: Ctrl+V presses the QWERTY `V` key, and Shift+Insert breaks while a modifier of your shortcut is still held.
+
+Use an external script instead: it presses Ctrl and the key that types `v` on your layout, `KEY_U` (22) on bépo or `KEY_DOT` (52) on Dvorak (codes in `/usr/include/linux/input-event-codes.h`).
+
+Create `~/.local/bin/handy-paste`, here for bépo:
+
+```sh
+#!/bin/sh
+printf '%s' "$1" | wl-copy
+sleep 0.1
+ydotool key 29:1 22:1 22:0 29:0
+```
+
+```bash
+chmod +x ~/.local/bin/handy-paste
+```
+
+Set **Paste Method** to **External Script** with this path.

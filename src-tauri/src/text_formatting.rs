@@ -186,6 +186,7 @@ pub fn replace_spoken(text: &str, config: &TextFormatting) -> String {
 
 /// Format a fragment without editor context. Context-aware dictation should call
 /// `finish_with_context`; this helper treats the fragment as a continuation.
+#[cfg(test)]
 pub fn finish(text: &str, config: &TextFormatting) -> String {
     finish_with_context(text, config, Some(false))
 }
