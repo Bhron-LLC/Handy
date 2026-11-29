@@ -1161,6 +1161,39 @@ impl ShortcutAction for TestAction {
     }
 }
 
+/// Brings Handy forward on the Transcribe File tab, where the user can pick an
+/// audio file to turn into text.
+struct OpenTranscribeFileAction;
+
+/// Asks the main window to show one of its sidebar sections.
+#[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct OpenSection {
+    pub section: String,
+    /// The section should also open its file picker.
+    pub pick_file: bool,
+}
+
+impl ShortcutAction for OpenTranscribeFileAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        let handle = app.clone();
+        let result = app.run_on_main_thread(move || {
+            crate::show_main_window(&handle);
+            let event = OpenSection {
+                section: "transcribe".into(),
+                pick_file: true,
+            };
+            if let Err(e) = event.emit(&handle) {
+                error!("Failed to open the Transcribe File tab: {}", e);
+            }
+        });
+        if let Err(e) = result {
+            error!("Failed to show the main window: {:?}", e);
+        }
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+}
+
 // Static Action Map
 pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::new(|| {
     let mut map = HashMap::new();
@@ -1177,6 +1210,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map.insert(
         "cancel".to_string(),
         Arc::new(CancelAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        crate::settings::TRANSCRIBE_FILE_BINDING.to_string(),
+        Arc::new(OpenTranscribeFileAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
         "test".to_string(),

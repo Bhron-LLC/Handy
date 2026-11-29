@@ -18,6 +18,7 @@
     "advanced": "Advanced",
     "postProcessing": "Post Process",
     "history": "History",
+    "transcribeFile": "Transcribe File",
     "debug": "Debug",
     "about": "About"
   },
@@ -348,6 +349,10 @@
           "transcribe_with_post_process": {
             "name": "Post-Processing Hotkey",
             "description": "Optional: A dedicated hotkey that always applies AI post-processing to your transcription."
+          },
+          "open_transcribe_file": {
+            "name": "Open Transcribe File",
+            "description": "Opens Handy on the Transcribe File tab and asks for an audio file."
           }
         },
         "errors": {
@@ -1027,5 +1032,24 @@
     "learnMore": "How to fix",
     "recorderBlocked": "Can't record shortcuts right now — macOS Secure Input is blocking key events. Resolve the Secure Input warning first.",
     "dismiss": "Dismiss"
+  },
+  "transcribeFile": {
+    "title": "Transcribe a File",
+    "description": "Turn a recording into text. The file is transcribed on this computer with your selected model and formatting.",
+    "choose": "Choose an audio or video file",
+    "orDrop": "or drop files anywhere in this window",
+    "formats": "MP3, M4A, AAC, WAV, FLAC, OGG, Opus, AIFF, MP4, MOV, WebM",
+    "results": "Transcripts",
+    "clear": "Clear list",
+    "reading": "Reading {{name}}…",
+    "noSpeech": "No speech found in this file.",
+    "saveText": "Save as text file",
+    "saveError": "Couldn't save the transcript",
+    "removeFromList": "Remove from this list",
+    "alsoInHistory": "Each file is also saved in History, where you can play it back or transcribe it again.",
+    "shortcutGroup": "Shortcut",
+    "shortcutToggle": "Shortcut to open this tab",
+    "shortcutToggleDescription": "Adds a global shortcut that brings Handy forward on this tab and opens the file picker.",
+    "failed": "Couldn't transcribe this file. You can try again from History."
   }
 }

@@ -139,3 +139,61 @@ pub async fn update_recording_retention_period(
 
     Ok(())
 }
+
+/// Asks where to save the entry's transcript, then writes it as a text file.
+/// The save dialog runs here so the webview never needs general write access.
+/// Resolves to false when the user cancels the dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_transcript_as_text(
+    app: AppHandle,
+    history_manager: State<'_, Arc<HistoryManager>>,
+    id: i64,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let entry = history_manager
+        .get_entry_by_id(id)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("History entry {} not found", id))?;
+    let text = match entry.post_processed_text {
+        Some(text) => text,
+        None => {
+            let settings = crate::settings::get_settings(&app);
+            crate::text_formatting::finish_with_context(
+                &entry.transcription_text,
+                &settings.text_formatting,
+                None,
+            )
+        }
+    };
+    if text.trim().is_empty() {
+        return Err("This entry has no transcript yet".to_string());
+    }
+    let stem = entry
+        .source_name
+        .as_deref()
+        .and_then(|name| std::path::Path::new(name).file_stem())
+        .and_then(|stem| stem.to_str())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or("transcript")
+        .to_string();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_file_name(format!("{stem}.txt"))
+            .add_filter("Text", &["txt"])
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = path.into_path().map_err(|e| e.to_string())?;
+        std::fs::write(&path, text).map_err(|e| format!("Failed to save the transcript: {}", e))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

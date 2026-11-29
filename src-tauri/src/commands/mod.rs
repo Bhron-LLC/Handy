@@ -43,6 +43,15 @@ pub fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
     Ok(get_settings(&app))
 }
 
+/// Applies the local text formatting (spoken punctuation, numbers as digits,
+/// capitalization) to a transcript shown outside an editor, such as a file's.
+#[tauri::command]
+#[specta::specta]
+pub fn format_transcript_text(app: AppHandle, text: String) -> String {
+    let settings = get_settings(&app);
+    crate::text_formatting::finish_with_context(&text, &settings.text_formatting, None)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn get_default_settings() -> Result<AppSettings, String> {

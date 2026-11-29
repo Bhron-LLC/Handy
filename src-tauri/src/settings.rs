@@ -487,6 +487,10 @@ pub struct AppSettings {
     pub auto_submit_key: AutoSubmitKey,
     #[serde(default = "default_post_process_enabled")]
     pub post_process_enabled: bool,
+    /// Registers the shortcut that opens the Transcribe File tab. Off by default
+    /// so it never claims a global key the user didn't ask for.
+    #[serde(default)]
+    pub transcribe_file_shortcut_enabled: bool,
     #[serde(default = "default_post_process_provider_id")]
     pub post_process_provider_id: String,
     #[serde(default = "default_post_process_providers")]
@@ -958,6 +962,10 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
+/// Binding that opens the Transcribe File tab; only registered while
+/// `transcribe_file_shortcut_enabled` is on.
+pub const TRANSCRIBE_FILE_BINDING: &str = "open_transcribe_file";
+
 pub fn get_default_settings() -> AppSettings {
     #[cfg(target_os = "windows")]
     let default_shortcut = "ctrl+space";
@@ -997,6 +1005,20 @@ pub fn get_default_settings() -> AppSettings {
                 .to_string(),
             default_binding: default_post_process_shortcut.to_string(),
             current_binding: default_post_process_shortcut.to_string(),
+        },
+    );
+    #[cfg(target_os = "macos")]
+    let default_transcribe_file_shortcut = "option+shift+f";
+    #[cfg(not(target_os = "macos"))]
+    let default_transcribe_file_shortcut = "ctrl+alt+shift+f";
+    bindings.insert(
+        TRANSCRIBE_FILE_BINDING.to_string(),
+        ShortcutBinding {
+            id: TRANSCRIBE_FILE_BINDING.to_string(),
+            name: "Transcribe a File".to_string(),
+            description: "Opens Handy on the Transcribe File tab.".to_string(),
+            default_binding: default_transcribe_file_shortcut.to_string(),
+            current_binding: default_transcribe_file_shortcut.to_string(),
         },
     );
     bindings.insert(
@@ -1047,6 +1069,7 @@ pub fn get_default_settings() -> AppSettings {
         auto_submit: default_auto_submit(),
         auto_submit_key: AutoSubmitKey::default(),
         post_process_enabled: default_post_process_enabled(),
+        transcribe_file_shortcut_enabled: false,
         post_process_provider_id: default_post_process_provider_id(),
         post_process_providers: default_post_process_providers(),
         post_process_api_keys: default_post_process_api_keys(),
@@ -1468,6 +1491,15 @@ fn self_update_possible() -> bool {
     true
 }
 
+/// Fork builds set `HANDY_BUILD_DISABLE_UPDATER=1` at compile time so an
+/// official release can never update over the fork's customizations.
+fn built_without_updater() -> bool {
+    matches!(
+        option_env!("HANDY_BUILD_DISABLE_UPDATER"),
+        Some("1" | "true")
+    )
+}
+
 /// Update checks are forced off (without touching the persisted setting) when
 /// `HANDY_DISABLE_UPDATER` is set — e.g. by the Nix package, since self-update
 /// can't work against an immutable /nix/store install — or when this build
@@ -1475,8 +1507,11 @@ fn self_update_possible() -> bool {
 pub fn update_checks_forced_disabled() -> bool {
     use std::sync::OnceLock;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
-    *IS_UPDATER_DISABLED
-        .get_or_init(|| utils::env_flag_enabled("HANDY_DISABLE_UPDATER") || !self_update_possible())
+    *IS_UPDATER_DISABLED.get_or_init(|| {
+        built_without_updater()
+            || utils::env_flag_enabled("HANDY_DISABLE_UPDATER")
+            || !self_update_possible()
+    })
 }
 
 /// Effective updater state: the user's stored preference, overridden to `false`

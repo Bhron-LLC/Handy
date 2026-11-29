@@ -32,7 +32,8 @@ import { Sidebar, SidebarSection, SECTIONS_CONFIG } from "./components/Sidebar";
 import { WhatsNewGate } from "./components/whats-new";
 import { useSettings } from "./hooks/useSettings";
 import { useSettingsStore } from "./stores/settingsStore";
-import { commands } from "@/bindings";
+import { commands, events } from "@/bindings";
+import { useFileTranscriptionsStore } from "./stores/fileTranscriptionsStore";
 import { deleteRetiredModel } from "@/lib/models/retired";
 import { NoticePanel } from "@/components/notices/NoticePanel";
 import { getLanguageDirection, initializeRTL } from "@/lib/utils/rtl";
@@ -85,6 +86,29 @@ function App() {
   const [currentSection, setCurrentSection] =
     useState<SidebarSection>("general");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
+  // Files dropped on the Transcribe File tab are shown there; elsewhere,
+  // History shows them.
+  const showDroppedFiles = useCallback(
+    () =>
+      setCurrentSection((section) =>
+        section === "transcribe" ? section : "history",
+      ),
+    [],
+  );
+
+  // The "open Transcribe File" shortcut brings the window forward on a tab.
+  useEffect(() => {
+    const unlisten = events.openSection.listen(({ payload }) => {
+      if (!(payload.section in SECTIONS_CONFIG)) return;
+      setCurrentSection(payload.section as SidebarSection);
+      if (payload.pick_file) {
+        useFileTranscriptionsStore.getState().requestPick();
+      }
+    });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
   const { settings, updateSetting } = useSettings();
   const direction = getLanguageDirection(i18n.language);
   const refreshAudioDevices = useSettingsStore(
@@ -351,7 +375,7 @@ function App() {
         </div>
         {/* Fixed footer at bottom */}
         <Footer onShowHistory={showHistory} />
-        <FileDropOverlay onDropped={showHistory} />
+        <FileDropOverlay onDropped={showDroppedFiles} />
       </div>
     );
   }

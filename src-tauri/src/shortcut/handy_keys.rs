@@ -433,6 +433,11 @@ pub fn init_shortcuts(app: &AppHandle) -> Result<(), String> {
         if id == "transcribe_with_post_process" && !user_settings.post_process_enabled {
             continue;
         }
+        if id == settings::TRANSCRIBE_FILE_BINDING
+            && !user_settings.transcribe_file_shortcut_enabled
+        {
+            continue;
+        }
 
         let binding = user_settings
             .bindings

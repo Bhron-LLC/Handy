@@ -314,6 +314,9 @@ pub fn resume_all_shortcuts(app: &AppHandle) {
         if id == "transcribe_with_post_process" && !settings.post_process_enabled {
             continue;
         }
+        if id == settings::TRANSCRIBE_FILE_BINDING && !settings.transcribe_file_shortcut_enabled {
+            continue;
+        }
         if let Err(e) = register_shortcut(app, binding.clone()) {
             debug!("resume_all_shortcuts: could not register '{}': {}", id, e);
         }
@@ -508,6 +511,11 @@ fn register_all_shortcuts_for_implementation(
 
         // Skip post-processing shortcut when the feature is disabled
         if id == "transcribe_with_post_process" && !current_settings.post_process_enabled {
+            continue;
+        }
+        if id == settings::TRANSCRIBE_FILE_BINDING
+            && !current_settings.transcribe_file_shortcut_enabled
+        {
             continue;
         }
 
@@ -1123,6 +1131,33 @@ pub fn change_post_process_enabled_setting(app: AppHandle, enabled: bool) -> Res
         } else {
             let _ = unregister_shortcut(&app, binding);
         }
+    }
+
+    crate::secure_input::reconcile_fallback(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_transcribe_file_shortcut_enabled_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.transcribe_file_shortcut_enabled = enabled;
+    settings::write_settings(&app, settings.clone());
+
+    let binding = settings
+        .bindings
+        .get(settings::TRANSCRIBE_FILE_BINDING)
+        .cloned()
+        .unwrap_or_else(|| {
+            settings::get_default_settings().bindings[settings::TRANSCRIBE_FILE_BINDING].clone()
+        });
+    if enabled {
+        register_shortcut(&app, binding)?;
+    } else {
+        let _ = unregister_shortcut(&app, binding);
     }
 
     crate::secure_input::reconcile_fallback(&app);

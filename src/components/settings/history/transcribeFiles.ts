@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { notify } from "@/stores/noticeStore";
 import i18n from "@/i18n";
 import { commands } from "@/bindings";
+import { useFileTranscriptionsStore } from "@/stores/fileTranscriptionsStore";
 
 // What the file picker offers. Dropped files of any type are still tried.
 const MEDIA_EXTENSIONS = [
@@ -58,6 +59,7 @@ export const transcribeFiles = async (paths: string[]): Promise<number> => {
     });
     if (result.status === "ok") {
       added += 1;
+      useFileTranscriptionsStore.getState().add(result.data);
     } else {
       console.error(`Failed to transcribe ${path}:`, result.error);
       // Keyed by file, so each bad file keeps its own row.
@@ -72,8 +74,8 @@ export const transcribeFiles = async (paths: string[]): Promise<number> => {
   return added;
 };
 
-// Asks for files to transcribe. Resolves to false if nothing was picked.
-export const pickAndTranscribeFiles = async (): Promise<boolean> => {
+// Asks for media files. Resolves to null if nothing was picked.
+export const pickMediaFiles = async (): Promise<string[] | null> => {
   const selected = await open({
     multiple: true,
     directory: false,
@@ -84,7 +86,14 @@ export const pickAndTranscribeFiles = async (): Promise<boolean> => {
       },
     ],
   });
-  if (!selected) return false;
-  await transcribeFiles(Array.isArray(selected) ? selected : [selected]);
+  if (!selected) return null;
+  return Array.isArray(selected) ? selected : [selected];
+};
+
+// Asks for files to transcribe. Resolves to false if nothing was picked.
+export const pickAndTranscribeFiles = async (): Promise<boolean> => {
+  const paths = await pickMediaFiles();
+  if (!paths) return false;
+  await transcribeFiles(paths);
   return true;
 };
