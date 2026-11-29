@@ -1,0 +1,187 @@
+# Bhron fork: keeps this fork current with upstream Handy (cjpais/Handy).
+#
+# Daily, and on demand:
+#   1. Merge upstream main into the fork branch on a scratch branch.
+#      A merge conflict stops here and opens (or updates) an issue labelled
+#      `upstream-sync` with the conflicting files; resolve it by hand.
+#   2. Type-check, lint and run the Rust tests on the merged code.
+#   3. Fast-forward the fork branch to the merge (never force-pushes it).
+#   4. Build and publish a release with fork-release.yml.
+#
+# Setup (once):
+#   - This file must be on the repository's default branch for the schedule
+#     to run.
+#   - Secret FORK_SYNC_TOKEN: a fine-grained token for this repository with
+#     Contents: read/write and Workflows: read/write. GitHub refuses pushes of
+#     upstream changes to .github/workflows made with the default token.
+#   - Optional variable FORK_BRANCH (default: feat/local-text-formatting).
+name: "Fork: Sync upstream Handy"
+
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Build and publish a release after a successful sync"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/cjpais/Handy.git
+  UPSTREAM_BRANCH: main
+  FORK_BRANCH: ${{ vars.FORK_BRANCH || 'feat/local-text-formatting' }}
+  SYNC_BRANCH: sync/upstream
+
+jobs:
+  merge:
+    if: github.repository == 'Bhron-LLC/Handy'
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.merge.outputs.status }}
+      upstream_sha: ${{ steps.merge.outputs.upstream_sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout fork branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.FORK_BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_URL"
+          # No tags: upstream's version tags would collide with the fork's.
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+          upstream_sha=$(git rev-parse "upstream/$UPSTREAM_BRANCH")
+          echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+
+          behind=$(git rev-list --count "HEAD..upstream/$UPSTREAM_BRANCH")
+          if [ "$behind" = 0 ]; then
+            echo "Already up to date with upstream ${upstream_sha:0:8}."
+            echo "status=up-to-date" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$behind new upstream commit(s)."
+
+          if git merge --no-ff --no-edit "upstream/$UPSTREAM_BRANCH" \
+              -m "Merge upstream Handy ${upstream_sha:0:8} into $FORK_BRANCH"; then
+            git push --force origin "HEAD:refs/heads/$SYNC_BRANCH"
+            echo "status=merged" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > conflicts.txt
+            git merge --abort
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report merge conflict
+        if: steps.merge.outputs.status == 'conflict'
+        env:
+          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream_sha }}
+        run: |
+          gh label create upstream-sync --color FBCA04 \
+            --description "Upstream Handy sync" --force
+          {
+            echo "Upstream Handy \`${UPSTREAM_SHA:0:8}\` doesn't merge cleanly into \`$FORK_BRANCH\`."
+            echo
+            echo "Conflicting files:"
+            sed 's/^/- `/; s/$/`/' conflicts.txt
+            echo
+            echo "Resolve locally:"
+            echo
+            echo '```bash'
+            echo "git fetch upstream && git switch $FORK_BRANCH && git merge upstream/$UPSTREAM_BRANCH"
+            echo '```'
+            echo
+            echo "Then push \`$FORK_BRANCH\`; the next sync builds a release."
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > body.md
+          existing=$(gh issue list --label upstream-sync --state open \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "Upstream sync needs a manual merge" \
+              --label upstream-sync --body-file body.md
+          fi
+          echo "::error::Upstream merge conflicts in $(wc -l < conflicts.txt) file(s); see the upstream-sync issue."
+          exit 1
+
+  test:
+    needs: merge
+    if: needs.merge.outputs.status == 'merged'
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Checkout merged code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SYNC_BRANCH }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: fork-sync-test
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type-check and lint frontend
+        run: |
+          bunx tsc --noEmit
+          bunx eslint src
+
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --lib
+
+  promote:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.promote.outputs.sha }}
+    steps:
+      - name: Checkout fork branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.FORK_BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+
+      - name: Fast-forward fork branch
+        id: promote
+        run: |
+          git fetch origin "$SYNC_BRANCH"
+          # Fails (and releases nothing) if the fork branch moved since the
+          # merge; the next run merges again on top of it.
+          git merge --ff-only "origin/$SYNC_BRANCH"
+          git push origin "HEAD:refs/heads/$FORK_BRANCH"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: promote
+    if: github.event_name == 'schedule' || inputs.release
+    uses: ./.github/workflows/fork-release.yml
+    with:
+      ref: ${{ needs.promote.outputs.sha }}
+    secrets: inherit

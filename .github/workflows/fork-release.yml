@@ -1,0 +1,137 @@
+# Bhron fork: builds Handy.app for Apple Silicon and publishes it as a GitHub
+# release on this repository. Run by hand, or by fork-sync-upstream.yml after
+# upstream changes were merged and tested.
+#
+# The build is ad-hoc signed (not notarized) and compiled with the updater
+# locked off, so an official Handy release can never replace the fork.
+name: "Fork: Release (macOS Apple Silicon)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to build (default: the branch this runs on)"
+        required: false
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Bhron-LLC/Handy'
+    runs-on: macos-26 # macOS 26 SDK for Apple Intelligence support
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: fork-release-aarch64
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Choose release tag
+        id: version
+        run: |
+          base=$(jq -r .version src-tauri/tauri.conf.json)
+          count=$(gh release list --limit 200 --json tagName \
+            --jq "[.[] | select(.tagName | startswith(\"v${base}-bhron.\"))] | length")
+          tag="v${base}-bhron.$((count + 1))"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Building $tag from $(git rev-parse --short HEAD)"
+
+      - name: Build Handy.app
+        env:
+          # Read at compile time: locks update checks off in this build.
+          HANDY_BUILD_DISABLE_UPDATER: "1"
+        run: |
+          bun tauri build --target aarch64-apple-darwin --bundles app \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Package
+        id: package
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+          BASE: ${{ steps.version.outputs.base }}
+        run: |
+          app=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Handy.app
+          codesign --verify --deep --strict "$app"
+          mkdir -p dist-release
+          name="Handy-${TAG#v}-macOS-arm64.zip"
+          ditto -c -k --keepParent "$app" "dist-release/$name"
+          # A fixed name too, so a website can always link to
+          # releases/latest/download/Handy-macOS-arm64.zip.
+          cp "dist-release/$name" dist-release/Handy-macOS-arm64.zip
+          (cd dist-release && shasum -a 256 -- *.zip > SHA256SUMS.txt)
+          jq -n --arg tag "$TAG" --arg sha "$SHA" --arg base "$BASE" \
+            '{tag: $tag, source_commit: $sha, bundle_version: $base,
+              architecture: "arm64", built_by: "GitHub Actions",
+              signing: "ad-hoc; not notarized", updater: "disabled at build time"}' \
+            > dist-release/BUILD-INFO.json
+          cp LICENSE dist-release/LICENSE.txt
+          {
+            echo "Bhron's build of Handy $BASE for Apple Silicon Macs (M1 or newer)."
+            echo
+            echo "Adds local text formatting (spoken punctuation, numbers as digits,"
+            echo "context-aware capitalization) and the Transcribe File tab on top of"
+            echo "upstream Handy $BASE."
+            echo
+            echo "## Install"
+            echo
+            echo "1. Download \`$name\` and unzip it."
+            echo "2. Quit Handy, then move Handy.app into Applications and open it."
+            echo "3. This build is ad-hoc signed, not notarized: if macOS blocks the first"
+            echo "   launch, allow it in System Settings → Privacy & Security."
+            echo "4. Grant Microphone and Accessibility access. If an old Accessibility"
+            echo "   entry isn't recognized, remove it and add /Applications/Handy.app again."
+            echo
+            echo "Self-updates are disabled so an official release can't replace this build."
+            echo
+            echo "Source: https://github.com/${GITHUB_REPOSITORY}/tree/$SHA"
+          } > dist-release/NOTES.md
+
+      - name: Publish release
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+          BASE: ${{ steps.version.outputs.base }}
+        run: |
+          gh release create "$TAG" \
+            --target "$SHA" \
+            --title "Handy $BASE (Bhron build ${TAG##*-bhron.}, Apple Silicon)" \
+            --notes-file dist-release/NOTES.md \
+            --latest \
+            dist-release/*.zip dist-release/SHA256SUMS.txt \
+            dist-release/BUILD-INFO.json dist-release/LICENSE.txt
