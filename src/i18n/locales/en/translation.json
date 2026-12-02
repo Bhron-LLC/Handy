@@ -637,7 +637,7 @@
         "title": "Text formatting",
         "description": "Apply local formatting before and after optional AI processing. Turn off to preserve the original output.",
         "spoken": "Replace spoken punctuation",
-        "spokenDescription": "Convert spoken commands such as “exclamation point” to symbols. Matching phrases are always treated as commands.",
+        "spokenDescription": "Convert spoken commands such as “exclamation point” to symbols. Say “quote” (or “open quote”) and “end quote” for quotation marks. Matching phrases are always treated as commands; to keep a word such as “quote”, add a rule that replaces it with itself.",
         "capitalization": "First letter",
         "capitalizationDescription": "Capitalize at the beginning of a line or after a period, question mark, or exclamation point. Continue unfinished sentences in lowercase. Uses the insertion point when the editor supports macOS Accessibility; otherwise tracks sentence boundaries within the same editor, defaulting to a capital letter for a new editor. Internal names keep their case.",
         "capitalizationOptions": {

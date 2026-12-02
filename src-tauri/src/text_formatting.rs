@@ -93,26 +93,58 @@ pub fn validate(config: &TextFormatting) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum QuoteMark {
+    Open,
+    Close,
+    /// Bare "quote": opens, or closes the quote this dictation opened.
+    Toggle,
+}
+
+/// Built-in spoken quotation marks. A user rule with the same phrase wins.
+const QUOTE_PHRASES: [(&str, QuoteMark); 7] = [
+    ("open quote", QuoteMark::Open),
+    ("begin quote", QuoteMark::Open),
+    ("start quote", QuoteMark::Open),
+    ("close quote", QuoteMark::Close),
+    ("end quote", QuoteMark::Close),
+    ("unquote", QuoteMark::Close),
+    ("quote", QuoteMark::Toggle),
+];
+
+enum Spoken<'a> {
+    Replace(&'a str),
+    Quote(QuoteMark),
+}
+
 /// Replace phrases in one pass, so replacements never trigger other rules.
 /// A spoken period is kept distinguishable until final formatting, preserving explicit commands.
 pub fn replace_spoken(text: &str, config: &TextFormatting) -> String {
     if !config.enabled || !config.spoken_punctuation {
         return text.into();
     }
-    let mut entries: Vec<_> = config
+    let mut entries: Vec<(String, Spoken)> = config
         .replacements
         .iter()
         .filter(|e| !e.phrase.trim().is_empty())
+        .map(|e| {
+            (
+                e.phrase.trim().to_lowercase(),
+                Spoken::Replace(e.replacement.as_str()),
+            )
+        })
         .collect();
-    entries.sort_by_key(|e| std::cmp::Reverse(e.phrase.len()));
-    if entries.is_empty() {
-        return text.into();
+    for (phrase, mark) in QUOTE_PHRASES {
+        if !entries.iter().any(|(p, _)| p == phrase) {
+            entries.push((phrase.into(), Spoken::Quote(mark)));
+        }
     }
+    entries.sort_by_key(|(phrase, _)| std::cmp::Reverse(phrase.len()));
     let pattern = format!(
         r"(?i)(?:{})",
         entries
             .iter()
-            .map(|e| regex::escape(e.phrase.trim()))
+            .map(|(phrase, _)| regex::escape(phrase))
             .collect::<Vec<_>>()
             .join("|")
     );
@@ -121,6 +153,7 @@ pub fn replace_spoken(text: &str, config: &TextFormatting) -> String {
     };
     let mut result = String::new();
     let mut cursor = 0;
+    let mut quote_open = false;
     for found in regex.find_iter(text) {
         if found.start() < cursor {
             continue;
@@ -131,34 +164,56 @@ pub fn replace_spoken(text: &str, config: &TextFormatting) -> String {
         {
             continue;
         }
-        let Some(entry) = entries
-            .iter()
-            .find(|e| e.phrase.trim().to_lowercase() == found.as_str().to_lowercase())
-        else {
+        let spoken = found.as_str().to_lowercase();
+        let Some((_, rule)) = entries.iter().find(|(phrase, _)| *phrase == spoken) else {
             continue;
         };
         result.push_str(&text[cursor..found.start()]);
-        let punctuation = matches!(
-            entry.replacement.as_str(),
-            "." | "," | ";" | ":" | "!" | "?"
-        );
+        cursor = found.end();
+
+        let replacement = match rule {
+            Spoken::Replace(replacement) => *replacement,
+            Spoken::Quote(mark) => {
+                let open = match mark {
+                    QuoteMark::Open => true,
+                    QuoteMark::Close => false,
+                    QuoteMark::Toggle => !quote_open,
+                };
+                quote_open = open;
+                if open {
+                    // `said quote hello` -> `said "hello`: the mark sticks to the
+                    // quoted words, dropping the recognizer's pause comma.
+                    result.push('"');
+                    cursor += text[cursor..].len()
+                        - text[cursor..].trim_start_matches([' ', '\t', ',']).len();
+                } else {
+                    // `hello end quote` -> `hello"`.
+                    while result.ends_with([' ', '\t']) {
+                        result.pop();
+                    }
+                    result.push('"');
+                }
+                continue;
+            }
+        };
+
+        let punctuation = matches!(replacement, "." | "," | ";" | ":" | "!" | "?");
         if punctuation {
             while result.ends_with([' ', '\t', ',', '.', ';', ':']) {
                 result.pop();
             }
         }
-        if entry.replacement.contains('\n') {
+        if replacement.contains('\n') {
             while result.ends_with([' ', '\t']) {
                 result.pop();
             }
         }
-        if entry.replacement == "." {
+        if replacement == "." {
             result.push('\u{e000}');
         } else {
-            result.push_str(&entry.replacement);
+            result.push_str(replacement);
         }
-        cursor = found.end();
-        if entry.replacement.contains('\n') {
+        if replacement.contains('\n') {
             while text[cursor..].starts_with([' ', '\t']) {
                 cursor += 1;
             }
@@ -558,6 +613,38 @@ mod tests {
             finish("Hello period, next", &disabled),
             "Hello period, next"
         );
+    }
+
+    #[test]
+    fn spoken_quotes_become_quotation_marks() {
+        let c = TextFormatting::default();
+        for (input, expected) in [
+            ("He said quote hello end quote.", "He said \"hello\""),
+            ("He said, quote, hello, unquote", "He said, \"hello,\""),
+            ("Quote this is it quote", "\"This is it\""),
+            ("Open quote thirty five close quote", "\"35\""),
+            (
+                "The word quote fine quote period next",
+                "The word \"fine\". Next",
+            ),
+            ("A quote b quote c quote d quote", "A \"b\" c \"d\""),
+            ("Quoted text stays", "Quoted text stays"),
+        ] {
+            assert_eq!(
+                finish_with_context(input, &c, Some(true)),
+                expected,
+                "input: {input:?}"
+            );
+        }
+        let mut disabled = c.clone();
+        disabled.spoken_punctuation = false;
+        assert_eq!(finish("say quote hi", &disabled), "say quote hi");
+        let mut overridden = c;
+        overridden.replacements.push(PunctuationReplacement {
+            phrase: "Quote".into(),
+            replacement: "quote".into(),
+        });
+        assert_eq!(finish("we quote you", &overridden), "we quote you");
     }
 
     #[test]
