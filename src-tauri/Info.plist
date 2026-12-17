@@ -4,5 +4,7 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Request microphone access to transcribe audio locally</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Transcribe what your computer is playing, such as a video, when Include Computer Audio is on</string>
 </dict>
 </plist>

@@ -10,7 +10,8 @@
     "secureInputWarning": "⚠ Dreceres blocades per l'entrada segura",
     "language": "Llengua",
     "autoLanguage": "Automàtica",
-    "otherLanguages": "Altres llengües"
+    "otherLanguages": "Altres llengües",
+    "includeComputerAudio": "Include Computer Audio"
   },
   "sidebar": {
     "general": "General",

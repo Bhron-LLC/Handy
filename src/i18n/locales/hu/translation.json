@@ -10,7 +10,8 @@
     "secureInputWarning": "⚠ A Biztonságos bevitel letiltotta a billentyűparancsokat",
     "language": "Nyelv",
     "autoLanguage": "Automatikus",
-    "otherLanguages": "További nyelvek"
+    "otherLanguages": "További nyelvek",
+    "includeComputerAudio": "Include Computer Audio"
   },
   "sidebar": {
     "general": "Általános",

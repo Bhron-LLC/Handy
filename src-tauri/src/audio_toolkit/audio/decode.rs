@@ -124,7 +124,7 @@ pub fn decode_audio_file(path: &Path) -> Result<Vec<f32>> {
 
 /// Mono audio at the file's rate in, 16 kHz out, one resampler step at a
 /// time, so the file's audio is never held whole at its own rate.
-struct Resampled {
+pub(crate) struct Resampled {
     rate: u32,
     /// Input frames taken in so far.
     input_len: usize,
@@ -144,7 +144,7 @@ struct Stage {
 }
 
 impl Resampled {
-    fn new(rate: u32) -> Result<Self> {
+    pub(crate) fn new(rate: u32) -> Result<Self> {
         let target = WHISPER_SAMPLE_RATE as usize;
         let stage = if rate as usize == target {
             None
@@ -180,7 +180,7 @@ impl Resampled {
         }
     }
 
-    fn push(&mut self, samples: impl Iterator<Item = f32>) -> Result<()> {
+    pub(crate) fn push(&mut self, samples: impl Iterator<Item = f32>) -> Result<()> {
         let Some(stage) = self.stage.as_mut() else {
             let before = self.output.len();
             self.output.extend(samples);
@@ -196,6 +196,12 @@ impl Resampled {
         }
         stage.pending.drain(..taken);
         Ok(())
+    }
+
+    /// Bhron fork: the 16 kHz audio resampled so far, for live (system
+    /// audio) use, where there is no end to `finish` at.
+    pub(crate) fn drain_output(&mut self) -> std::vec::Drain<'_, f32> {
+        self.output.drain(..)
     }
 
     fn finish(mut self) -> Result<Vec<f32>> {

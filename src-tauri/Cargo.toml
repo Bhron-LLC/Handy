@@ -66,6 +66,9 @@ symphonia-adapter-libopus = "0.2.9"
 # Resamples a decoded file to 16 kHz; the version handy-recorder already uses.
 rubato = "5"
 handy-recorder = "0.1.2"
+# Bhron fork: records what the Mac plays (Core Audio process tap). Same
+# version handy-recorder already pulls in, so no new code is downloaded.
+cpal = "0.18.2"
 reqwest = { version = "0.12", features = ["json", "stream", "gzip", "brotli", "deflate"] }
 futures-util = "0.3"
 rustfft = "6.4.0"

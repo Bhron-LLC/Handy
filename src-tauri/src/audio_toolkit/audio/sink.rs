@@ -3,7 +3,7 @@ use std::sync::{mpsc, Arc};
 use handy_recorder::{AudioChunk, Sink};
 
 use crate::audio_toolkit::{
-    audio::AudioVisualiser,
+    audio::{AudioVisualiser, SystemAudio},
     constants,
     vad::{VadFrame, VoiceActivityDetector},
 };
@@ -92,6 +92,9 @@ pub struct CaptureSink {
     ready: Option<mpsc::Sender<()>>,
     samples: Vec<f32>,
     heard_sound: bool,
+    /// Bhron fork: computer audio mixed into every chunk, when enabled.
+    system_audio: Option<SystemAudio>,
+    mixed: Vec<f32>,
 }
 
 /// Spectrum window at 16 kHz: 32 ms, near the overlay's ~30 Hz refresh.
@@ -128,7 +131,16 @@ impl CaptureSink {
             ready: Some(ready),
             samples: Vec::new(),
             heard_sound: false,
+            system_audio: None,
+            mixed: Vec::new(),
         }
+    }
+
+    /// Bhron fork: also transcribe what the computer plays. Dropped (and the
+    /// capture stopped) with the sink.
+    pub fn with_system_audio(mut self, system_audio: Option<SystemAudio>) -> Self {
+        self.system_audio = system_audio;
+        self
     }
 
     /// The detector, from a sink that never recorded (its start failed).
@@ -173,6 +185,16 @@ impl Sink for CaptureSink {
     fn process_chunk(&mut self, chunk: AudioChunk<'_>) {
         if let Some(ready) = self.ready.take() {
             let _ = ready.send(());
+        }
+        let mut chunk = chunk;
+        if let Some(system_audio) = self.system_audio.as_mut() {
+            self.mixed.clear();
+            self.mixed.extend_from_slice(chunk.samples);
+            system_audio.mix_into(&mut self.mixed[..chunk.valid_frames]);
+            chunk = AudioChunk {
+                samples: &self.mixed,
+                ..chunk
+            };
         }
         if !self.heard_sound && !chunk.is_digital_silence() {
             self.heard_sound = true;

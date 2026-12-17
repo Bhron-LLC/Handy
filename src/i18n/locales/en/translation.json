@@ -10,7 +10,8 @@
     "secureInputWarning": "⚠ Shortcuts blocked by Secure Input",
     "language": "Language",
     "autoLanguage": "Auto",
-    "otherLanguages": "Other Languages"
+    "otherLanguages": "Other Languages",
+    "includeComputerAudio": "Include Computer Audio"
   },
   "sidebar": {
     "general": "General",
@@ -468,6 +469,10 @@
       "volume": {
         "title": "Volume",
         "description": "Adjust the volume of audio feedback sounds"
+      },
+      "includeSystemAudio": {
+        "label": "Include Computer Audio",
+        "description": "While you dictate, also transcribe what the computer is playing, like a video or a call. macOS asks for System Audio Recording permission the first time. With speakers, the microphone hears the audio too; headphones give a cleaner result. Mute While Recording is skipped while this is on."
       }
     },
     "advanced": {

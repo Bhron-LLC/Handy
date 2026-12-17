@@ -1424,6 +1424,17 @@ pub fn change_mute_while_recording_setting(app: AppHandle, enabled: bool) -> Res
     Ok(())
 }
 
+/// Bhron fork: include what the computer is playing in dictation.
+#[tauri::command]
+#[specta::specta]
+pub fn change_include_system_audio_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.include_system_audio = enabled;
+    settings::write_settings(&app, settings);
+    crate::tray::rebuild_tray_menu(&app);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn change_append_trailing_space_setting(app: AppHandle, enabled: bool) -> Result<(), String> {

@@ -373,6 +373,14 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             "copy_last_transcript" => {
                 tray::copy_last_transcript(app);
             }
+            "include_system_audio" => {
+                let enabled = !settings::get_settings(app).include_system_audio;
+                if let Err(e) = shortcut::change_include_system_audio_setting(app.clone(), enabled)
+                {
+                    log::error!("Failed to switch computer audio via tray: {}", e);
+                }
+                let _ = app.emit("settings-changed", ());
+            }
             "unload_model" => {
                 let transcription_manager = app.state::<Arc<TranscriptionManager>>();
                 if !transcription_manager.is_model_loaded() {
@@ -803,6 +811,7 @@ pub fn run(cli_args: CliArgs) {
             shortcut::suspend_all_bindings,
             shortcut::resume_all_bindings,
             shortcut::change_mute_while_recording_setting,
+            shortcut::change_include_system_audio_setting,
             shortcut::change_append_trailing_space_setting,
             shortcut::change_lazy_stream_close_setting,
             shortcut::change_vad_enabled_setting,

@@ -1,5 +1,5 @@
 use crate::audio_toolkit::{
-    audio::{AudioFrameCallback, LevelCallback},
+    audio::{AudioFrameCallback, LevelCallback, SystemAudio},
     vad::{
         frames_for_duration_ms, EarshotVad, SmoothedVad, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS,
         VAD_PREFILL_MS, VAD_STREAMING_HANGOVER_MS,
@@ -864,7 +864,8 @@ impl AudioRecordingManager {
     /// restore it instead of unconditionally unmuting.
     pub fn apply_mute(&self) {
         let settings = get_settings(&self.app_handle);
-        if !settings.mute_while_recording {
+        // Bhron fork: muting would silence the computer audio being captured.
+        if !settings.mute_while_recording || settings.include_system_audio {
             return;
         }
 
@@ -896,6 +897,25 @@ impl AudioRecordingManager {
                 "Mute removed (restored prev_muted={:?})",
                 mute_guard.prev_muted
             );
+        }
+    }
+
+    /// Bhron fork: the computer's audio for this recording, when the setting
+    /// is on. A failure only logs: dictation goes on with the microphone.
+    fn open_system_audio(&self) -> Option<SystemAudio> {
+        if !get_settings(&self.app_handle).include_system_audio {
+            return None;
+        }
+        let started = Instant::now();
+        match SystemAudio::start() {
+            Ok(capture) => {
+                debug!("System audio capture opened in {:?}", started.elapsed());
+                Some(capture)
+            }
+            Err(e) => {
+                warn!("Recording without computer audio: {e:#}");
+                None
+            }
         }
     }
 
@@ -1170,7 +1190,8 @@ impl AudioRecordingManager {
                 Arc::clone(&self.on_levels),
                 Arc::clone(&self.on_audio),
                 ready_tx,
-            );
+            )
+            .with_system_audio(self.open_system_audio());
 
             let recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_ref() else {

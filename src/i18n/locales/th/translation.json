@@ -10,7 +10,8 @@
     "secureInputWarning": "⚠ ปุ่มลัดถูกบล็อกโดย Secure Input",
     "language": "ภาษา",
     "autoLanguage": "อัตโนมัติ",
-    "otherLanguages": "ภาษาอื่น"
+    "otherLanguages": "ภาษาอื่น",
+    "includeComputerAudio": "Include Computer Audio"
   },
   "sidebar": {
     "general": "ทั่วไป",

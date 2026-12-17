@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { platform } from "@tauri-apps/plugin-os";
+import { listen } from "@tauri-apps/api/event";
 import {
   checkAccessibilityPermission,
   checkMicrophonePermission,
@@ -95,6 +96,16 @@ function App() {
       ),
     [],
   );
+
+  // A setting changed outside this window (the menu bar's computer audio switch).
+  useEffect(() => {
+    const unlisten = listen("settings-changed", () => {
+      useSettingsStore.getState().refreshSettings();
+    });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
 
   // The "open Transcribe File" shortcut brings the window forward on a tab.
   useEffect(() => {
